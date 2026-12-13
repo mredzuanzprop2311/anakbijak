@@ -1550,6 +1550,38 @@
             </div>
           </div>
 
+          <section id="paut-telefon" class="bouncy-card p-4 bg-[#101114] text-[#F5F1E8] border-[#D4AF37]" style="font-family: 'Plus Jakarta Sans', sans-serif">
+            <h3 class="font-black text-[#D4AF37] text-base mb-2">Paut Telefon Ibu Bapa</h3>
+            <p class="text-xs mb-3">Pada telefon anak, jana kod untuk berkongsi kalendar dan misi. Pada telefon ibu bapa, masukkan kod sekali guna itu untuk melihat rekod.</p>
+            <button type="button" id="paut-start" class="bg-[#D4AF37] text-[#101114] rounded-xl px-3 py-2 text-sm font-bold mb-3">Jana kod pada telefon anak</button>
+            <form id="paut-join" class="mb-3">
+              <label for="paut-code-input" class="block text-xs mb-1">Kod pada telefon anak</label>
+              <div class="flex flex-wrap gap-2">
+                <input id="paut-code-input" required maxlength="40" spellcheck="false" autocomplete="off" autocapitalize="characters" class="min-w-0 flex-1 rounded-xl bg-white text-slate-900 px-3 py-2 text-sm">
+                <button type="submit" class="bg-[#D4AF37] text-[#101114] rounded-xl px-3 py-2 text-sm font-bold">Paut telefon</button>
+              </div>
+            </form>
+            <div id="paut-code-show" hidden class="rounded-xl bg-slate-800 p-3 mb-3">
+              <p id="paut-code-value" class="text-[#D4AF37] font-bold text-sm break-words"></p>
+              <button type="button" id="paut-copy" class="underline text-xs mt-2">Salin kod</button>
+            </div>
+            <p id="paut-status" role="status" class="text-xs my-2"></p>
+            <div id="paut-report" hidden class="rounded-xl border border-[#D4AF37] p-3 mb-3">
+              <h4 id="paut-child-name" class="font-bold text-[#D4AF37]"></h4>
+              <p id="paut-updated" class="text-xs mt-1"></p>
+              <p id="paut-missions" class="whitespace-pre-line text-sm my-3"></p>
+              <label for="paut-month" class="text-sm font-bold">Kalendar Aktiviti</label>
+              <select id="paut-month" class="mt-1 mb-2 block rounded-lg bg-white text-slate-900 p-2 text-sm"></select>
+              <div class="grid grid-cols-7 gap-1 text-center text-xs mb-1" aria-hidden="true">
+                <span>Isn</span><span>Sel</span><span>Rab</span><span>Kha</span><span>Jum</span><span>Sab</span><span>Aha</span>
+              </div>
+              <div id="paut-calendar" class="grid grid-cols-7 gap-1 text-center text-xs"></div>
+              <p id="paut-day-detail" aria-live="polite" class="text-xs mt-2"></p>
+            </div>
+            <button type="button" id="paut-refresh" hidden class="underline text-xs mr-3">Muat semula</button>
+            <button type="button" id="paut-stop" hidden class="underline text-xs">Putuskan perkongsian</button>
+          </section>
+
           <!-- Monthly Activity Calendar -->
           <div class="bouncy-card p-4">
             <h3 id="parent-cal-month-title" class="font-black text-slate-800 text-sm mb-2">📅 Kalendar Aktiviti Bulanan</h3>
@@ -1992,6 +2024,7 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) {}
       updateUI();
+      window.queueAnakBijakActivitySync?.();
     }
 
     function recordMonthlyGameCompletion(gameId) {
@@ -6479,6 +6512,29 @@
         } catch (err) {}
       }
     }
+    window.getAnakBijakSharedActivity = function() {
+      const count = value => Math.max(0, Math.trunc(Number(value) || 0));
+      const today = getTodayStr();
+      const monthStats = getCurrentMonthGameStats();
+      const days = Object.entries(state.dailyLogs || {})
+        .filter(([date, log]) => /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+          log && (log.seconds || log.correctAnswers || log.quizzesDone || log.sifirCompleted))
+        .sort(([a], [b]) => b.localeCompare(a))
+        .slice(0, 366)
+        .map(([date, log]) => [date, count(log.seconds), count(log.correctAnswers),
+          count(log.quizzesDone), !!log.sifirCompleted]);
+      return {
+        label: String(state.familySyncCode || state.name || 'Anak').slice(0, 40),
+        year: Math.max(1, Math.min(6, count(state.schoolYear) || 2)),
+        today,
+        quizzesRequired: count(state.dailyUnlockRules?.minQuizzes ?? 1),
+        monthlyPlayed: ALL_MINI_GAMES.filter(game => monthStats[game.id] > 0).length,
+        monthlyTotal: ALL_MINI_GAMES.length,
+        capturedAt: Date.now(),
+        days
+      };
+    };
   </script>
+  <script src="/paut-telefon.js" defer></script>
 </body>
 </html>
