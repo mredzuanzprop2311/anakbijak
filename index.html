@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light">
   <title>AnakBijak - Aplikasi Pembelajaran Gamifikasi Malaysia</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/tailwind-3.4.17.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -325,7 +326,7 @@
           </div>
           <div class="flex items-center gap-1.5 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-xl shrink-0" id="cloud-sync-pill">
             <span class="w-2 h-2 rounded-full bg-amber-500" id="network-status-dot"></span>
-            <span class="text-xs font-extrabold text-amber-900" id="cloud-sync-status">Sedia Offline • Data Peranti</span>
+            <span class="text-xs font-extrabold text-amber-900" id="cloud-sync-status">Menyediakan mod luar talian…</span>
           </div>
         </div>
 
@@ -6407,111 +6408,68 @@
       setupOfflinePWA();
     });
 
-    // --- 100% OFFLINE SERVICE WORKER & PWA MANIFEST ENGINE ---
+    let offlineReady = false;
+    let offlineInstallFailed = false;
+
     function updateOfflineStatusBadge() {
       const statusEl = document.getElementById('cloud-sync-status');
       const dotEl = document.getElementById('network-status-dot');
       const isOnline = navigator.onLine !== false;
       const isEn = state.lang === 'en';
       if (dotEl) {
-        dotEl.className = isOnline
+        dotEl.className = offlineReady
           ? 'w-2 h-2 rounded-full bg-emerald-500'
-          : 'w-2 h-2 rounded-full bg-sky-500';
+          : 'w-2 h-2 rounded-full bg-amber-500';
       }
-      if (statusEl) {
-        statusEl.innerText = isOnline
-          ? (isEn ? 'Offline Ready • Local Device' : 'Sedia Offline • Data Peranti')
-          : (isEn ? 'Offline Mode • Saved Locally' : 'Mod Offline • Data Selamat');
+      if (!statusEl) return;
+      if (offlineReady) {
+        statusEl.textContent = isOnline
+          ? (isEn ? 'Ready Offline' : 'Sedia Offline')
+          : (isEn ? 'Offline Mode' : 'Mod Offline');
+      } else if (!isOnline || offlineInstallFailed) {
+        statusEl.textContent = isEn ? 'Offline not ready' : 'Offline belum tersedia';
+      } else {
+        statusEl.textContent = isEn ? 'Preparing offline mode…' : 'Menyediakan mod luar talian…';
       }
     }
 
     function setupOfflinePWA() {
-      updateOfflineStatusBadge();
-      window.addEventListener('online', updateOfflineStatusBadge);
-      window.addEventListener('offline', updateOfflineStatusBadge);
-
-      try {
-        const manifestData = {
-          name: 'AnakBijak - Pembelajaran Gamifikasi Malaysia',
-          short_name: 'AnakBijak',
-          start_url: './',
-          display: 'standalone',
-          background_color: '#F8FAFC',
-          theme_color: '#7C3AED',
-          icons: [
-            {
-              src: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="%237C3AED"/><text x="50" y="68" font-size="56" text-anchor="middle">🦁</text></svg>',
-              sizes: '192x192',
-              type: 'image/svg+xml'
-            }
-          ]
-        };
-        const manifestBlob = new Blob([JSON.stringify(manifestData)], { type: 'application/manifest+json' });
-        const manifestLink = document.createElement('link');
-        manifestLink.rel = 'manifest';
-        manifestLink.href = URL.createObjectURL(manifestBlob);
-        document.head.appendChild(manifestLink);
-      } catch (e) {}
-
-      if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.protocol === 'http:')) {
-        try {
-          const swCode = `
-            const CACHE_NAME = 'anakbijak-offline-v1';
-            const CORE_ASSETS = [
-              self.location.href,
-              './',
-              'https://cdn.tailwindcss.com',
-              'https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap'
-            ];
-
-            self.addEventListener('install', (event) => {
-              event.waitUntil(
-                caches.open(CACHE_NAME).then((cache) => {
-                  return Promise.allSettled(
-                    CORE_ASSETS.map((url) =>
-                      fetch(url, { mode: 'no-cors' })
-                        .then((res) => cache.put(url, res))
-                        .catch(() => {})
-                    )
-                  );
-                })
-              );
-              self.skipWaiting();
-            });
-
-            self.addEventListener('activate', (event) => {
-              event.waitUntil(
-                caches.keys().then((keys) =>
-                  Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-                )
-              );
-              self.clients.claim();
-            });
-
-            self.addEventListener('fetch', (event) => {
-              if (event.request.method !== 'GET') return;
-              event.respondWith(
-                caches.match(event.request).then((cached) => {
-                  const networkFetch = fetch(event.request)
-                    .then((response) => {
-                      if (response && (response.status === 200 || response.type === 'opaque')) {
-                        const copy = response.clone();
-                        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-                      }
-                      return response;
-                    })
-                    .catch(() => cached);
-                  return cached || networkFetch;
-                })
-              );
-            });
-          `;
-          const swBlob = new Blob([swCode], { type: 'application/javascript' });
-          const swUrl = URL.createObjectURL(swBlob);
-          navigator.serviceWorker.register(swUrl).catch(() => {});
-        } catch (err) {}
+      if (!('serviceWorker' in navigator)) {
+        offlineInstallFailed = true;
+        updateOfflineStatusBadge();
+        return;
       }
+
+      async function refreshOfflineStatus() {
+        offlineReady = navigator.serviceWorker.controller?.scriptURL === new URL('/sw.js', location.href).href &&
+          !!(await caches.match('/', { cacheName: 'anakbijak-offline-shell-v1' }).catch(() => undefined));
+        updateOfflineStatusBadge();
+      }
+
+      async function registerOffline() {
+        try {
+          const registration = await navigator.serviceWorker.register('/sw.js');
+          const installing = registration.installing;
+          installing?.addEventListener('statechange', () => {
+            if (installing.state === 'redundant' && !registration.active) {
+              offlineInstallFailed = true;
+              updateOfflineStatusBadge();
+            }
+          });
+          offlineInstallFailed = false;
+        } catch {
+          offlineInstallFailed = true;
+        }
+        await refreshOfflineStatus();
+      }
+
+      navigator.serviceWorker.addEventListener('controllerchange', refreshOfflineStatus);
+      window.addEventListener('online', registerOffline);
+      window.addEventListener('offline', updateOfflineStatusBadge);
+      if (navigator.onLine) registerOffline();
+      else refreshOfflineStatus();
     }
+
     window.getAnakBijakSharedActivity = function() {
       const count = value => Math.max(0, Math.trunc(Number(value) || 0));
       const today = getTodayStr();
